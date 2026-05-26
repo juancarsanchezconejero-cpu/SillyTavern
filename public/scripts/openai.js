@@ -199,6 +199,7 @@ export const chat_completion_sources = {
     SILICONFLOW: 'siliconflow',
     WORKERS_AI: 'workers_ai',
     MINIMAX: 'minimax',
+    FEATHERLESS: 'featherless',
 };
 
 const character_names_behavior = {
@@ -333,6 +334,7 @@ export const settingsToUpdate = {
     minimax_model: ['#model_minimax_select', 'minimax_model', false, true],
     minimax_endpoint: ['#minimax_endpoint', 'minimax_endpoint', false, true],
     electronhub_model: ['#model_electronhub_select', 'electronhub_model', false, true],
+    featherless_model: ['#model_featherless_chat_select', 'featherless_model', false, true],
     nanogpt_model: ['#model_nanogpt_select', 'nanogpt_model', false, true],
     nanogpt_provider: ['#nanogpt_provider', 'nanogpt_provider', false, true],
     nanogpt_payg_override: ['#nanogpt_payg_override', 'nanogpt_payg_override', true, true],
@@ -450,6 +452,7 @@ const default_settings = {
     minimax_model: 'MiniMax-M2.7',
     minimax_endpoint: MINIMAX_ENDPOINT.GLOBAL,
     electronhub_model: 'gpt-4o-mini',
+    featherless_model: 'TheDrummer/Rocinante-X-12B-v1',
     nanogpt_model: 'gpt-4o-mini',
     nanogpt_provider: '',
     nanogpt_payg_override: false,
@@ -1758,6 +1761,8 @@ export function getChatCompletionModel(settings = null) {
             return settings.zai_model;
         case chat_completion_sources.WORKERS_AI:
             return settings.workers_ai_model;
+        case chat_completion_sources.FEATHERLESS:
+            return settings.featherless_model;
         default:
             console.error(`Unknown chat completion source: ${source}`);
             return '';
@@ -2130,6 +2135,18 @@ function saveModelList(data) {
         }
 
         $('#model_electronhub_select').val(oai_settings.electronhub_model).trigger('change');
+    }
+
+    if (oai_settings.chat_completion_source === chat_completion_sources.FEATHERLESS) {
+        $('#model_featherless_chat_select').empty();
+        model_list.forEach((model) => {
+            $('#model_featherless_chat_select').append($('<option>', { value: model.id, text: model.id }));
+        });
+        const selectedModel = model_list.find(model => model.id === oai_settings.featherless_model);
+        if (model_list.length > 0 && (!selectedModel || !oai_settings.featherless_model)) {
+            oai_settings.featherless_model = model_list[0].id;
+        }
+        $('#model_featherless_chat_select').val(oai_settings.featherless_model).trigger('change');
     }
 
     if (oai_settings.chat_completion_source == chat_completion_sources.CHUTES) {
@@ -2954,6 +2971,16 @@ export async function createGenerationParameters(settings, model, type, messages
         if (Number.isFinite(generate_data.temperature)) {
             generate_data.temperature = clamp(generate_data.temperature, Number.EPSILON, 1.0);
         }
+    }
+
+    if (settings.chat_completion_source === chat_completion_sources.FEATHERLESS) {
+        generate_data.top_k = settings.top_k_openai > 0 ? Number(settings.top_k_openai) : undefined;
+        generate_data.repetition_penalty = Number(settings.repetition_penalty_openai);
+        generate_data.frequency_penalty = Number(settings.freq_pen_openai);
+        generate_data.seed = settings.seed >= 1 ? Number(settings.seed) : undefined;
+        generate_data.top_p = clamp(Number(settings.top_p_openai), 0.001, 1.0);
+        generate_data.stop = getCustomStoppingStrings();
+        generate_data.min_p = clamp(Number(settings.min_p_openai), 0, 1.0);
     }
 
     if (settings.chat_completion_source === chat_completion_sources.WORKERS_AI) {
@@ -5473,6 +5500,15 @@ async function onModelChange() {
         oai_settings.electronhub_model = value;
     }
 
+    if ($(this).is('#model_featherless_chat_select')) {
+        if (!value || !hasModelsLoaded) {
+            console.debug('Null Featherless model selected. Ignoring.');
+            return;
+        }
+        console.log('Featherless model changed to', value);
+        oai_settings.featherless_model = value;
+    }
+
     if ($(this).is('#model_chutes_select')) {
         if (!value || !hasModelsLoaded) {
             console.debug('Null Chutes model selected. Ignoring.');
@@ -5952,6 +5988,7 @@ async function onConnectButtonClick(e) {
         [chat_completion_sources.POLLINATIONS]: { key: SECRET_KEYS.POLLINATIONS, selector: '#api_key_pollinations', proxy: false, keyless: oai_settings.pollinations_endpoint === POLLINATIONS_ENDPOINT.ANONYMOUS },
         [chat_completion_sources.WORKERS_AI]: { key: SECRET_KEYS.WORKERS_AI, selector: '#api_key_workers_ai', proxy: false },
         [chat_completion_sources.MINIMAX]: { key: SECRET_KEYS.MINIMAX, selector: '#api_key_minimax', proxy: false },
+        [chat_completion_sources.FEATHERLESS]: { key: SECRET_KEYS.FEATHERLESS, selector: '#api_key_featherless', proxy: false, keyless: true },
     };
 
     // Vertex AI Express version - use API key
@@ -6046,6 +6083,8 @@ function toggleChatCompletionForms() {
         $('#model_zai_select').trigger('change');
     } else if (oai_settings.chat_completion_source == chat_completion_sources.WORKERS_AI) {
         $('#model_workers_ai_select').trigger('change');
+    } else if (oai_settings.chat_completion_source == chat_completion_sources.FEATHERLESS) {
+        $('#model_featherless_chat_select').trigger('change');
     }
 
     $('[data-source]').each(function () {
@@ -7240,6 +7279,7 @@ export function initOpenAI() {
     $('#model_siliconflow_select').on('change', onModelChange);
     $('#model_minimax_select').on('change', onModelChange);
     $('#model_electronhub_select').on('change', onModelChange);
+    $('#model_featherless_chat_select').on('change', onModelChange);
     $('#model_nanogpt_select').on('change', onModelChange);
     $('#model_deepseek_select').on('change', onModelChange);
     $('#model_aimlapi_select').on('change', onModelChange);
